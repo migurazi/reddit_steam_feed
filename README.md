@@ -1,93 +1,89 @@
-# Reddit Steam Feed
+# Reddit Steam Feed Reader
 
+Reddit에서 Steam/게임 관련 유용한 정보를 자동 수집하고, 한국어로 번역하여 보여주는 로컬 웹 앱.
 
+![피드 목록](docs/screenshot.png)
 
-## Getting started
+![카테고리 필터](docs/screenshot_filter.png)
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 주요 기능
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- **Reddit 자동 수집** — r/Steam, r/steamdeals, r/GameDeals, r/FreeGameFindings 등에서 게시물 수집
+- **규칙 기반 필터링** — 점수, 키워드, flair, 날짜 기준으로 유용한 게시물만 선별
+- **한국어 번역** — 제목 자동 번역, 본문은 펼칠 때 지연 번역
+- **원문 보기** — 번역이 어색하면 토글로 원문 즉시 확인
+- **필터 매칭 표시** — 왜 이 게시물이 선별됐는지 태그로 표시
+- **필터 패널** — UI에서 서브레딧/키워드/점수 기준을 바로 수정
+- **API 키 불필요** — 기본 상태에서 바로 동작 (Reddit JSON API + Google Translate)
 
-## Add your files
+## 빠른 시작
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+```bash
+# 1. 의존성 설치
+pip install requests streamlit deep-translator python-dotenv
+
+# 2. 실행
+streamlit run app.py
+```
+
+브라우저에서 `http://localhost:8501` 접속.
+
+## 선택적 API 키
+
+API 키 없이도 동작하지만, 키를 추가하면 기능이 강화됩니다.
+
+| 키 | 용도 | 발급 |
+|----|------|------|
+| Reddit API | PRAW 사용 (더 안정적, rate limit 높음) | https://www.reddit.com/prefs/apps |
+| Anthropic API | LLM 유용성 판별/요약 (Phase 2) | https://console.anthropic.com |
+
+`.env` 파일에 설정:
+```
+REDDIT_CLIENT_ID=your_id
+REDDIT_CLIENT_SECRET=your_secret
+ANTHROPIC_API_KEY=your_key
+```
+
+## 필터 설정
+
+앱 내 필터 패널(⚙️)에서 수정하거나, `filters.json`을 직접 편집:
+
+- **서브레딧** — on/off 토글, 추가/삭제
+- **우선 키워드** — 매칭 시 점수 기준 완화 (free, sale, update 등)
+- **제외 키워드** — 매칭 시 게시물 제외 (meme, rant 등)
+- **점수 기준** — 최소 점수, upvote 비율
+- **최근 N일** — 오래된 게시물 제외
+
+## 테마 전환
+
+Streamlit 내장 메뉴 사용: 우측 상단 `⋮` → Settings → Theme → Light/Dark
+
+## 테스트
+
+```bash
+pip install pytest
+pytest tests/ -v
+```
+
+## 파일 구조
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/migurazi/reddit_steam_feed.git
-git branch -M main
-git push -uf origin main
+reddit_feed/
+├── app.py              # Streamlit 웹 UI
+├── config.py           # 설정 (.env 로드, 기본값)
+├── filters.json        # 사용자 필터 규칙 (UI에서 편집)
+├── filters.default.json# 기본 필터 (초기화 시 복사)
+├── .env                # API 키 (선택)
+├── reddit_reader.py    # Reddit 수집 (JSON API / PRAW)
+├── filter.py           # 규칙 기반 필터링 엔진
+├── translator.py       # Google Translate 번역
+├── llm_judge.py        # LLM 유용성 판별 (Phase 2)
+├── prompts.py          # LLM 프롬프트 (Phase 2)
+├── db.py               # SQLite 캐시 (Phase 3)
+├── tests/              # 단위 테스트
+└── SPEC.md             # 작업지시서
 ```
 
-## Integrate with your tools
+## 라이선스
 
-* [Set up project integrations](https://gitlab.com/migurazi/reddit_steam_feed/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+MIT License — [LICENSE](LICENSE) 참조

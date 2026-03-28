@@ -1,0 +1,28 @@
+{
+  "subreddits": [
+    { "name": "Steam", "sort": "hot", "limit": 25, "enabled": true },
+    { "name": "steamdeals", "sort": "hot", "limit": 25, "enabled": true },
+    { "name": "GameDeals", "sort": "hot", "limit": 25, "enabled": true },
+    { "name": "FreeGameFindings", "sort": "hot", "limit": 25, "enabled": true }
+  ],
+  "score": {
+    "min_score": 50,
+    "min_score_with_keyword": 10,
+    "min_upvote_ratio": 0.75
+  },
+  "keywords": {
+    "priority": [
+      "free", "무료", "100%", "giveaway",
+      "sale", "할인", "discount", "deal",
+      "update", "patch", "업데이트",
+      "warning", "경고", "PSA", "alert",
+      "tip", "trick", "guide", "팁"
+    ],
+    "exclude": ["meme", "shitpost", "rant"]
+  },
+  "flairs": {
+    "priority": ["PSA", "Deal", "Free", "News", "Update"],
+    "exclude": ["Fluff", "Meme"]
+  },
+  "max_age_days": 3
+}

@@ -1,0 +1,6 @@
+.env
+feed.db
+filters.json
+__pycache__/
+*.pyc
+.streamlit/

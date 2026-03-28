@@ -1,0 +1,16 @@
+[project]
+name = "reddit-steam-feed"
+version = "1.0.0"
+description = "Reddit Steam 정보 피드 리더 — 한국어 번역 + 필터링"
+requires-python = ">=3.12"
+dependencies = [
+    "requests>=2.31.0",
+    "streamlit>=1.35.0",
+    "deep-translator>=1.11.4",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+llm = ["anthropic>=0.30.0"]
+reddit = ["praw>=7.7.0"]
+dev = ["pytest>=8.0.0"]
