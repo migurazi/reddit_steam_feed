@@ -16,17 +16,24 @@ A local web app that automatically collects useful Steam/gaming information from
 - **Inline filter panel** — Edit subreddits, keywords, and score thresholds directly in the UI
 - **No API keys required** — Works out of the box with Reddit's public JSON API and Google Translate
 
-## Quick Start
+## Install & Run
+
+### Option 1: Download Release (Recommended)
+
+1. Download the latest zip from the [Releases page](https://gitlab.com/migurazi/reddit_steam_feed/-/releases)
+2. Extract the zip
+3. Double-click `install.bat` (Windows) or run `./install.sh` (Linux/macOS) — checks Python + installs dependencies
+4. Double-click `run.bat` or run `./run.sh` — starts the app
+5. Open `http://localhost:8501` in your browser
+
+### Option 2: Manual Install
 
 ```bash
-# 1. Install dependencies
+git clone https://gitlab.com/migurazi/reddit_steam_feed.git
+cd reddit_steam_feed
 pip install requests streamlit deep-translator python-dotenv
-
-# 2. Run
 streamlit run app.py
 ```
-
-Open `http://localhost:8501` in your browser.
 
 ## Optional API Keys
 

@@ -16,17 +16,24 @@ Reddit에서 Steam/게임 관련 유용한 정보를 자동 수집하고, 한국
 - **필터 패널** — UI에서 서브레딧/키워드/점수 기준을 바로 수정
 - **API 키 불필요** — 기본 상태에서 바로 동작 (Reddit JSON API + Google Translate)
 
-## 빠른 시작
+## 설치 & 실행
+
+### 방법 1: Release 다운로드 (권장)
+
+1. [Releases 페이지](https://gitlab.com/migurazi/reddit_steam_feed/-/releases)에서 최신 zip 다운로드
+2. 압축 해제
+3. `install.bat` 더블클릭 (Windows) 또는 `./install.sh` (Linux/macOS) — Python 확인 + 의존성 설치
+4. `run.bat` 더블클릭 또는 `./run.sh` — 앱 시작
+5. 브라우저에서 `http://localhost:8501` 접속
+
+### 방법 2: 직접 설치
 
 ```bash
-# 1. 의존성 설치
+git clone https://gitlab.com/migurazi/reddit_steam_feed.git
+cd reddit_steam_feed
 pip install requests streamlit deep-translator python-dotenv
-
-# 2. 실행
 streamlit run app.py
 ```
-
-브라우저에서 `http://localhost:8501` 접속.
 
 ## 선택적 API 키
 
