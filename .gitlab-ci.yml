@@ -55,8 +55,8 @@ release:
       ## 다운로드
 
       zip 파일을 받아서 압축 해제 후:
-      1. `install.bat` (Windows) 또는 `./install.sh` (Linux/macOS) 실행
-      2. `run.bat` 또는 `./run.sh` 로 앱 시작
+      1. **install.bat** (Windows) 또는 **./install.sh** (Linux/macOS) 실행
+      2. **run.bat** 또는 **./run.sh** 로 앱 시작
       3. 브라우저에서 http://localhost:8501 접속
 
       자세한 내용은 [README](README.md) 참조.
