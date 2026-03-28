@@ -1,5 +1,7 @@
 # Reddit Steam Feed Reader
 
+[한국어](README.md)
+
 A local web app that automatically collects useful Steam/gaming information from Reddit, translates it into Korean, and displays it in a filterable feed.
 
 ![Feed list](docs/screenshot.png)
@@ -13,11 +15,15 @@ A local web app that automatically collects useful Steam/gaming information from
 - **Korean translation** — Titles auto-translated; body translated on-demand when expanded
 - **LLM usefulness scoring** — Claude Haiku evaluates posts, generates Korean summaries, enables recommendation sorting (optional API key)
 - **SQLite cache** — Stores fetched/translated/LLM results locally, prevents duplicate API calls
-- **Read tracking** — Mark posts as read via checkbox, auto-cleanup after 14 days
-- **Original text toggle** — Instantly view the English original if the translation looks off
-- **Link/image display** — External links and image posts shown directly in the feed
+- **Read tracking** — Mark posts as read via checkbox with strikethrough title, auto-cleanup after 14 days
+- **Original text toggle** — Instantly view the English original if the translation looks off; shows warning on translation failure
+- **Link/image display** — External links and image posts shown directly (capped at half screen width)
+- **Hide read** — Toggle to hide already-read posts from the feed
 - **Filter match tags** — Each post shows why it was selected (matched keywords, score threshold, etc.)
-- **Inline filter panel** — Edit subreddits, keywords, and score thresholds directly in the UI
+- **Inline filter panel** — Edit subreddits, keywords, flairs, and score thresholds directly in the UI
+- **Persistent settings** — Sort order, category filter, and hide-read toggle saved across restarts
+- **Progressive loading** — Feed shows immediately after translation; LLM scoring runs afterward
+- **Rolling logs** — Debug logs written to `logs/app.log` (5MB × 3 rotating backups)
 - **No API keys required** — Works out of the box with Reddit's public JSON API and Google Translate
 
 ## Install & Run
@@ -91,7 +97,9 @@ reddit_feed/
 ├── llm_judge.py        # LLM usefulness scoring (Claude Haiku)
 ├── prompts.py          # LLM prompt templates
 ├── db.py               # SQLite cache & history
+├── log_config.py       # Rolling log file configuration
 ├── feed.db             # SQLite database (auto-created)
+├── logs/               # Log files (auto-created, .gitignore)
 ├── tests/              # Unit tests (115 tests)
 └── SPEC.md             # Technical specification
 ```

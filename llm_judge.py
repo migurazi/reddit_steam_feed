@@ -8,6 +8,8 @@ Claude Haiku API를 사용하여 Reddit 게시물의 유용성을 평가한다.
 API 키가 없으면 이 모듈의 함수는 게시물을 변경 없이 반환한다.
 """
 
+import logging
+
 from config import HAS_LLM_API, ANTHROPIC_API_KEY
 from prompts import (
     SYSTEM_PROMPT,
@@ -16,6 +18,8 @@ from prompts import (
     parse_single_response,
     parse_batch_response,
 )
+
+logger = logging.getLogger(__name__)
 
 # ── 상수 ────────────────────────────────────────────────
 # 배치 크기: 한 번의 API 호출로 평가할 게시물 수.
@@ -98,6 +102,7 @@ def _call_api(client, user_message: str, max_tokens: int) -> str | None:
             return response.content[0].text
         return None
     except Exception:
+        logger.exception("Claude API 호출 실패")
         return None
 
 

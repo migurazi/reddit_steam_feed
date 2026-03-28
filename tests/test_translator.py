@@ -45,11 +45,11 @@ class TestTranslateText:
         assert mock_translator.translate.call_count == 1
 
     @patch("translator._translator")
-    def test_fallback_on_error(self, mock_translator):
-        """번역 실패 시 원문을 그대로 반환 (앱이 멈추지 않음)."""
+    def test_returns_none_on_error(self, mock_translator):
+        """번역 실패 시 None을 반환하여 호출자가 실패를 구분할 수 있다."""
         mock_translator.translate.side_effect = Exception("Network error")
         result = translate_text("Original Text")
-        assert result == "Original Text"
+        assert result is None
 
 
 class TestTranslateTitle:

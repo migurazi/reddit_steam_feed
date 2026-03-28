@@ -92,7 +92,7 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def upsert_post(conn: sqlite3.Connection, post: dict) -> None:
+def upsert_post(conn: sqlite3.Connection, post: dict, *, commit: bool = True) -> None:
     """
     게시물을 DB에 저장한다. 이미 존재하면 score, num_comments,
     upvote_ratio만 갱신한다 (번역/LLM 결과는 유지).
@@ -102,6 +102,7 @@ def upsert_post(conn: sqlite3.Connection, post: dict) -> None:
     Args:
         conn: DB 연결
         post: 게시물 dict
+        commit: True이면 즉시 커밋, False이면 호출자가 커밋
     """
     # filter_reason은 리스트이므로 JSON 문자열로 저장
     filter_reason = post.get("filter_reason", [])
@@ -141,55 +142,53 @@ def upsert_post(conn: sqlite3.Connection, post: dict) -> None:
         filter_reason,
         post.get("created_utc", 0.0),
     ))
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def upsert_posts(conn: sqlite3.Connection, posts: list[dict]) -> None:
     """
     여러 게시물을 한 번에 DB에 저장한다.
 
-    트랜잭션 하나로 묶어서 성능을 최적화한다.
+    개별 commit 없이 트랜잭션 하나로 묶어서 성능을 최적화한다.
 
     Args:
         conn: DB 연결
         posts: 게시물 dict 리스트
     """
     for post in posts:
+        upsert_post(conn, post, commit=False)
+    conn.commit()
+
+
+def update_llm_results(conn: sqlite3.Connection, posts: list[dict]) -> None:
+    """
+    LLM 판별 결과를 기존 게시물에 갱신한다.
+
+    점진적 로딩에서 번역 후 먼저 저장한 게시물에
+    LLM 결과를 나중에 반영할 때 사용한다.
+
+    Args:
+        conn: DB 연결
+        posts: LLM 결과가 적용된 게시물 dict 리스트
+    """
+    for post in posts:
         filter_reason = post.get("filter_reason", [])
         if isinstance(filter_reason, list):
             filter_reason = json.dumps(filter_reason, ensure_ascii=False)
-
         conn.execute("""
-            INSERT INTO posts (
-                permalink, subreddit, title_original, title_ko,
-                selftext_original, selftext_ko, summary_ko,
-                score, upvote_ratio, num_comments, flair, url, is_self,
-                llm_score, category, category_emoji, filter_reason,
-                created_utc
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(permalink) DO UPDATE SET
-                score = excluded.score,
-                num_comments = excluded.num_comments,
-                upvote_ratio = excluded.upvote_ratio
+            UPDATE posts SET
+                llm_score = ?, llm_useful = ?, summary_ko = ?,
+                category = ?, category_emoji = ?, filter_reason = ?
+            WHERE permalink = ?
         """, (
-            post.get("permalink", ""),
-            post.get("subreddit", ""),
-            post.get("title", ""),
-            post.get("title_ko"),
-            post.get("selftext", ""),
-            post.get("selftext_ko"),
-            post.get("summary_ko"),
-            post.get("score", 0),
-            post.get("upvote_ratio", 0.0),
-            post.get("num_comments", 0),
-            post.get("flair", ""),
-            post.get("url", ""),
-            post.get("is_self", False),
             post.get("llm_score"),
+            post.get("llm_useful"),
+            post.get("summary_ko"),
             post.get("category"),
             post.get("category_emoji"),
             filter_reason,
-            post.get("created_utc", 0.0),
+            post.get("permalink", ""),
         ))
     conn.commit()
 

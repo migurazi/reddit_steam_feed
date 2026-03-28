@@ -10,6 +10,9 @@ import os
 import shutil
 from pathlib import Path
 
+# ── 앱 버전 ───────────────────────────────────────────
+APP_VERSION = "1.3.1"
+
 from dotenv import load_dotenv
 
 # ── 경로 상수 ──────────────────────────────────────────
@@ -49,16 +52,24 @@ def save_filters(data: dict) -> None:
 
 
 # ── 앱 설정 (테마 등) 읽기/쓰기 ──────────────────────
-DEFAULT_SETTINGS = {"theme": "dark"}
+DEFAULT_SETTINGS = {
+    "theme": "dark",
+    "sort_by": "점수순",
+    "category_filter": "전체",
+    "hide_read": False,
+}
 
 
 def load_settings() -> dict:
-    """settings.json을 읽어 반환. 파일이 없으면 기본값 생성."""
+    """settings.json을 읽어 반환. 파일이 없으면 기본값 생성. 누락된 키는 기본값으로 보충."""
     if not SETTINGS_PATH.exists():
         save_settings(DEFAULT_SETTINGS)
         return DEFAULT_SETTINGS.copy()
     with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    # 새로 추가된 설정 키를 기본값으로 보충
+    merged = {**DEFAULT_SETTINGS, **data}
+    return merged
 
 
 def save_settings(data: dict) -> None:

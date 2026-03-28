@@ -5,11 +5,17 @@ Reddit 게시물 수집 모듈.
 각 서브레딧에서 게시물을 가져와 표준 dict 리스트로 반환한다.
 """
 
+import logging
 import time
 
 import requests
 
 from config import HAS_REDDIT_API, REDDIT_USER_AGENT
+
+logger = logging.getLogger(__name__)
+
+# ── PRAW 클라이언트 캐시 (재사용) ────────────────────────
+_praw_reddit = None
 
 
 def _fetch_json_api(subreddit: str, sort: str, limit: int) -> list[dict]:
@@ -73,11 +79,14 @@ def _fetch_praw(subreddit: str, sort: str, limit: int) -> list[dict]:
         import praw
         from config import REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET
 
-        reddit = praw.Reddit(
-            client_id=REDDIT_CLIENT_ID,
-            client_secret=REDDIT_CLIENT_SECRET,
-            user_agent=REDDIT_USER_AGENT,
-        )
+        global _praw_reddit
+        if _praw_reddit is None:
+            _praw_reddit = praw.Reddit(
+                client_id=REDDIT_CLIENT_ID,
+                client_secret=REDDIT_CLIENT_SECRET,
+                user_agent=REDDIT_USER_AGENT,
+            )
+        reddit = _praw_reddit
         sub = reddit.subreddit(subreddit)
         getter = getattr(sub, sort, sub.hot)
         posts = []
@@ -109,12 +118,9 @@ def fetch_all(filters: dict) -> list[dict]:
     서브레딧 간 2초 간격으로 rate limit을 방지한다.
     """
     all_posts = []
-    subreddits = filters.get("subreddits", [])
+    enabled_subs = [s for s in filters.get("subreddits", []) if s.get("enabled", True)]
 
-    for i, sub_conf in enumerate(subreddits):
-        if not sub_conf.get("enabled", True):
-            continue
-
+    for i, sub_conf in enumerate(enabled_subs):
         name = sub_conf["name"]
         sort = sub_conf.get("sort", "hot")
         limit = sub_conf.get("limit", 25)
@@ -122,12 +128,11 @@ def fetch_all(filters: dict) -> list[dict]:
         try:
             posts = fetch_subreddit(name, sort, limit)
             all_posts.extend(posts)
-        except Exception as e:
-            # 개별 서브레딧 실패 시 나머지 계속 진행
-            print(f"[ERR] r/{name}: {e}")
+        except Exception:
+            logger.exception("r/%s 수집 실패", name)
 
         # 마지막 서브레딧이 아닌 경우 rate limit 방지 대기
-        if i < len(subreddits) - 1:
+        if i < len(enabled_subs) - 1:
             time.sleep(2)
 
     return all_posts

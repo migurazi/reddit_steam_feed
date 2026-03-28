@@ -2,10 +2,14 @@
 한국어 번역 모듈.
 
 Google Translate (deep-translator)를 사용하여 제목과 본문을 번역한다.
-번역 실패 시 원문을 그대로 반환한다 (fallback).
+번역 실패 시 None을 반환하여 호출자가 실패를 구분할 수 있다.
 """
 
+import logging
+
 from deep_translator import GoogleTranslator
+
+logger = logging.getLogger(__name__)
 
 
 # ── 번역기 인스턴스 (재사용) ──────────────────────────
@@ -16,13 +20,17 @@ _cache: dict[str, str] = {}
 _CACHE_MAX_SIZE = 1000
 
 
-def translate_text(text: str) -> str:
+class TranslationError(Exception):
+    """번역 실패 시 발생하는 예외."""
+
+
+def translate_text(text: str) -> str | None:
     """
     텍스트를 한국어로 번역한다.
 
     - 빈 문자열은 그대로 반환
     - 이미 번역한 텍스트는 캐시에서 반환
-    - 번역 실패 시 원문 반환 (fallback)
+    - 번역 실패 시 None 반환 (호출자가 실패를 구분할 수 있도록)
     """
     if not text or not text.strip():
         return text
@@ -41,8 +49,8 @@ def translate_text(text: str) -> str:
         _cache[text] = result
         return result
     except Exception:
-        # 번역 실패 시 원문 반환
-        return text
+        logger.exception("번역 실패 (길이=%d): %.80s…", len(text), text)
+        return None
 
 
 def translate_title(post: dict) -> dict:
@@ -51,7 +59,8 @@ def translate_title(post: dict) -> dict:
 
     원문은 title 필드에 그대로 유지된다.
     """
-    post["title_ko"] = translate_text(post["title"])
+    result = translate_text(post["title"])
+    post["title_ko"] = result if result is not None else post["title"]
     return post
 
 
@@ -65,7 +74,10 @@ def translate_body(post: dict) -> dict:
     selftext = post.get("selftext", "")
     if len(selftext) > 5000:
         selftext = selftext[:5000] + "..."
-    post["selftext_ko"] = translate_text(selftext)
+    result = translate_text(selftext)
+    if result is None:
+        raise TranslationError(f"본문 번역 실패 (길이={len(selftext)})")
+    post["selftext_ko"] = result
     return post
 
 
