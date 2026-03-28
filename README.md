@@ -11,7 +11,11 @@ Reddit에서 Steam/게임 관련 유용한 정보를 자동 수집하고, 한국
 - **Reddit 자동 수집** — r/Steam, r/steamdeals, r/GameDeals, r/FreeGameFindings 등에서 게시물 수집
 - **규칙 기반 필터링** — 점수, 키워드, flair, 날짜 기준으로 유용한 게시물만 선별
 - **한국어 번역** — 제목 자동 번역, 본문은 펼칠 때 지연 번역
+- **LLM 유용성 판별** — Claude Haiku로 게시물 평가, 한국어 요약 생성, 추천순 정렬 (API 키 선택)
+- **SQLite 캐시** — 수집/번역/LLM 결과를 로컬 DB에 저장, 중복 호출 방지
+- **읽음 표시** — 체크박스로 읽음 처리, 14일 지난 데이터 자동 정리
 - **원문 보기** — 번역이 어색하면 토글로 원문 즉시 확인
+- **링크/이미지 표시** — 외부 링크 및 이미지 게시물 직접 표시
 - **필터 매칭 표시** — 왜 이 게시물이 선별됐는지 태그로 표시
 - **필터 패널** — UI에서 서브레딧/키워드/점수 기준을 바로 수정
 - **API 키 불필요** — 기본 상태에서 바로 동작 (Reddit JSON API + Google Translate)
@@ -42,7 +46,7 @@ API 키 없이도 동작하지만, 키를 추가하면 기능이 강화됩니다
 | 키 | 용도 | 발급 |
 |----|------|------|
 | Reddit API | PRAW 사용 (더 안정적, rate limit 높음) | https://www.reddit.com/prefs/apps |
-| Anthropic API | LLM 유용성 판별/요약 (Phase 2) | https://console.anthropic.com |
+| Anthropic API | LLM 유용성 판별 + 한국어 요약 + 추천순 정렬 | https://console.anthropic.com |
 
 `.env` 파일에 설정:
 ```
@@ -84,10 +88,11 @@ reddit_feed/
 ├── reddit_reader.py    # Reddit 수집 (JSON API / PRAW)
 ├── filter.py           # 규칙 기반 필터링 엔진
 ├── translator.py       # Google Translate 번역
-├── llm_judge.py        # LLM 유용성 판별 (Phase 2)
-├── prompts.py          # LLM 프롬프트 (Phase 2)
-├── db.py               # SQLite 캐시 (Phase 3)
-├── tests/              # 단위 테스트
+├── llm_judge.py        # LLM 유용성 판별 (Claude Haiku)
+├── prompts.py          # LLM 프롬프트 템플릿
+├── db.py               # SQLite 캐시 & 이력
+├── feed.db             # SQLite DB (자동 생성)
+├── tests/              # 단위 테스트 (115개)
 └── SPEC.md             # 작업지시서
 ```
 

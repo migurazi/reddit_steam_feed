@@ -1,8 +1,9 @@
 """
 Reddit Steam Feed Reader — Streamlit 웹 UI.
 
-게시물 수집 → 필터링 → 번역 파이프라인을 실행하고,
+게시물 수집 → 필터링 → 번역 → (선택적) LLM 판별 파이프라인을 실행하고,
 Compact(제목 목록) / Normal(펼침) 2단계 보기를 제공한다.
+SQLite 캐시로 중복 수집/번역을 방지하고, 읽음 표시를 지원한다.
 """
 
 import time
@@ -13,6 +14,17 @@ from config import load_filters, save_filters, HAS_LLM_API, HAS_REDDIT_API
 from reddit_reader import fetch_all
 from filter import filter_posts
 from translator import translate_titles, translate_body
+from llm_judge import judge_posts
+from db import (
+    get_connection,
+    init_db,
+    upsert_posts,
+    get_cached_posts,
+    get_cached_permalinks,
+    mark_as_read,
+    update_selftext_ko,
+    cleanup_old_posts,
+)
 
 # ── 페이지 기본 설정 ──────────────────────────────────
 st.set_page_config(
@@ -22,34 +34,91 @@ st.set_page_config(
 )
 
 
+# ── DB 연결 (세션당 한 번) ────────────────────────────
+@st.cache_resource
+def _get_db():
+    """DB 연결을 생성하고 스키마를 초기화한다. 세션당 한 번만 실행."""
+    conn = get_connection()
+    init_db(conn)
+    return conn
+
+
 # ── 세션 상태 초기화 ──────────────────────────────────
 def _init_session():
-    """Streamlit session_state에 필요한 키를 초기화한다."""
+    """
+    Streamlit session_state에 필요한 키를 초기화한다.
+
+    세션이 새로 시���되면(페이지 새로고침 등) DB 캐시에서 게시물을 복원하여
+    데이터 손실을 방지한다.
+    """
     if "posts" not in st.session_state:
         st.session_state.posts = []
     if "loaded" not in st.session_state:
         st.session_state.loaded = False
+    # 세션 시작 시 DB 캐시에서 복원 (빈 상태면서 DB에 데이터가 있는 경우)
+    if not st.session_state.posts and not st.session_state.loaded:
+        conn = _get_db()
+        filters = load_filters()
+        max_age = filters.get("max_age_days", 3)
+        cached = get_cached_posts(conn, max_age)
+        if cached:
+            st.session_state.posts = cached
+            st.session_state.loaded = True
 
 
 _init_session()
-
 
 
 # ══════════════════════════════════════════════════════
 # 데이터 수집 파이프라인
 # ══════════════════════════════════════════════════════
 def _refresh_feed(filters: dict):
-    """Reddit에서 게시물을 수집하고 필터링 + 제목 번역한다."""
+    """
+    Reddit에서 게시물을 수집하고 필터링 + 제목 번역 + LLM 판별을 수행한다.
+
+    캐시된 게시물은 score/댓글만 갱신하고,
+    신규 게시물만 번역 및 LLM 호출을 수행한다.
+    """
+    conn = _get_db()
+
+    # 14일 이상 된 캐시 정리
+    cleanup_old_posts(conn)
+
     with st.spinner("Reddit에서 게시물을 수집하는 중..."):
         raw_posts = fetch_all(filters)
 
     with st.spinner("필터링 중..."):
         filtered = filter_posts(raw_posts, filters)
 
-    with st.spinner("제목을 번역하는 중..."):
-        translated = translate_titles(filtered)
+    # 캐시와 비교하여 신규분만 번역
+    cached_links = get_cached_permalinks(conn)
+    new_posts = [p for p in filtered if p["permalink"] not in cached_links]
+    old_posts = [p for p in filtered if p["permalink"] in cached_links]
 
-    st.session_state.posts = translated
+    with st.spinner("제목을 번역하는 중..."):
+        if new_posts:
+            new_posts = translate_titles(new_posts)
+
+    # LLM 판별 (API 키가 있을 때만, 신규분만)
+    if HAS_LLM_API and new_posts:
+        with st.status("LLM 유용성 판별 중...", expanded=True) as status:
+            st.write(f"총 {len(new_posts)}개 게시물 평가 중...")
+            new_posts = judge_posts(new_posts)
+            status.update(label="LLM 판별 완료", state="complete")
+
+    # 신규 게시물 DB에 저장
+    if new_posts:
+        upsert_posts(conn, new_posts)
+
+    # 기존 게시물 score/댓글 갱신
+    if old_posts:
+        upsert_posts(conn, old_posts)
+
+    # DB에서 전체 캐시를 읽어서 표시 (번역/LLM 결과 포함)
+    max_age = filters.get("max_age_days", 3)
+    all_posts = get_cached_posts(conn, max_age)
+
+    st.session_state.posts = all_posts
     st.session_state.loaded = True
 
 
@@ -206,14 +275,17 @@ def _format_time_ago(created_utc: float) -> str:
 
 def _render_posts(posts: list[dict], sort_by: str, category_filter: str):
     """게시물 목록을 Compact/Normal 방식으로 렌더링한다."""
+    conn = _get_db()
+
     # ── 정렬 ──────────────────────────────────────────
     if sort_by == "최신순":
-        posts = sorted(posts, key=lambda p: p["created_utc"], reverse=True)
+        posts = sorted(posts, key=lambda p: p.get("created_utc", 0), reverse=True)
+    elif sort_by == "LLM 추천순" and HAS_LLM_API:
+        posts = sorted(posts, key=lambda p: p.get("llm_score") or 0, reverse=True)
     else:  # 점수순 (기본)
-        posts = sorted(posts, key=lambda p: p["score"], reverse=True)
+        posts = sorted(posts, key=lambda p: p.get("score", 0), reverse=True)
 
     # ── 카테고리 필터 ─────────────────────────────────
-    # 이모지→카테고리명 매핑 (lstrip은 문자 단위라 위험하므로 dict 사용)
     CATEGORY_LABEL_MAP = {
         "🆓무료": "무료", "💰할인": "할인", "📢업데이트": "업데이트",
         "🔒보안": "보안", "💡팁": "팁",
@@ -231,30 +303,57 @@ def _render_posts(posts: list[dict], sort_by: str, category_filter: str):
     # ── 각 게시물을 expander로 렌더링 ─────────────────
     for post in posts:
         emoji = post.get("category_emoji", "🎮")
-        title_ko = post.get("title_ko", post["title"])
-        time_ago = _format_time_ago(post["created_utc"])
+        title_ko = post.get("title_ko") or post.get("title", "")
+        time_ago = _format_time_ago(post.get("created_utc", 0))
+        is_post_read = post.get("is_read", False)
 
-        # Compact: expander 제목에 핵심 정보 표시
-        expander_label = f"{emoji} {title_ko}　　↑{post['score']}  r/{post['subreddit']}"
+        # Compact: expander 제목
+        expander_label = f"{emoji} {title_ko}　　↑{post.get('score', 0)}  r/{post.get('subreddit', '')}"
 
         with st.expander(expander_label, expanded=False):
+
             # ── Normal: 펼쳤을 때 상세 정보 ───────────
 
+            # LLM 요약이 있으면 상단에 표시
+            summary = post.get("summary_ko")
+            if summary:
+                st.info(f"📋 **AI 요약**: {summary}")
+
             # 원문 토글 (번역 결과가 원문과 같으면 버튼 숨김)
-            title_same = (title_ko.strip() == post["title"].strip())
+            title_same = (title_ko.strip() == post.get("title", "").strip())
             show_original = False
             if not title_same:
-                show_original = st.toggle("원문 보기", key=f"orig_{post['permalink']}", value=False)
+                show_original = st.toggle("원문 보기", key=f"orig_{post.get('permalink', '')}", value=False)
                 if show_original:
-                    st.caption(f"↳ {post['title']}")
+                    st.caption(f"↳ {post.get('title', '')}")
 
-            # 본문 (번역은 펼칠 때만 지연 호출)
+            # 링크 게시물: 외부 URL 표시 (이미지/동영상/링크)
+            post_url = post.get("url", "")
+            is_self = post.get("is_self", True)
+            if not is_self and post_url:
+                # 이미지 URL이면 이미지로 표시
+                if any(post_url.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp")):
+                    st.image(post_url, use_container_width=True)
+                # Reddit 갤러리/동영상 등은 링크로 표시
+                else:
+                    st.markdown(f"🔗 **링크**: {post_url}")
+
+            # 본문 (번역은 펼칠 때만 지연 호출, 결과를 DB에 캐시)
             selftext = post.get("selftext", "")
             if selftext:
-                if "selftext_ko" not in post:
-                    translate_body(post)
+                selftext_ko = post.get("selftext_ko")
+                if not selftext_ko:
+                    try:
+                        translate_body(post)
+                    except Exception:
+                        # 번역 실패 시 원문 유지 (앱 중단 방지)
+                        post["selftext_ko"] = selftext
+                    selftext_ko = post.get("selftext_ko", selftext)
+                    # 번역 결과를 DB에 저장하여 다음 세션에서 재번역 방지
+                    plink = post.get("permalink", "")
+                    if plink and selftext_ko != selftext:
+                        update_selftext_ko(conn, plink, selftext_ko)
 
-                selftext_ko = post.get("selftext_ko", selftext)
                 st.markdown(selftext_ko[:2000])
 
                 # 원문 보기 활성 시 본문 원문도 표시
@@ -264,11 +363,30 @@ def _render_posts(posts: list[dict], sort_by: str, category_filter: str):
                     st.text(selftext[:2000])
 
             # 메타 정보
-            st.caption(
-                f"↑ {post['score']} | 💬 {post['num_comments']} | "
-                f"r/{post['subreddit']} | {time_ago}"
-            )
-            st.markdown(f"[🔗 Reddit에서 보기]({post['permalink']})")
+            meta_parts = [
+                f"↑ {post.get('score', 0)}",
+                f"💬 {post.get('num_comments', 0)}",
+                f"r/{post.get('subreddit', '')}",
+                time_ago,
+            ]
+            # LLM 점수가 있으면 메타에 표시
+            llm_score = post.get("llm_score")
+            if llm_score is not None:
+                meta_parts.append(f"🤖 LLM: {llm_score}점")
+
+            st.caption(" | ".join(meta_parts))
+            col_link, col_read = st.columns([4, 1])
+            with col_link:
+                st.markdown(f"[🔗 Reddit에서 보기]({post.get('permalink', '')})")
+            with col_read:
+                permalink = post.get("permalink", "")
+                read_checked = st.checkbox(
+                    "읽음", value=is_post_read,
+                    key=f"read_{permalink}",
+                )
+                if read_checked and not is_post_read:
+                    mark_as_read(conn, permalink)
+                    post["is_read"] = True
 
             # 필터 매칭 태그
             reasons = post.get("filter_reason", [])
@@ -285,14 +403,16 @@ def main():
     filters = load_filters()
 
     # ── 상단 컨트롤 ───────────────────────────────────
-    # 테마 전환은 Streamlit 내장 메뉴(⋮ → Settings → Theme) 사용
     col1, col2, col3, col4 = st.columns([2, 3, 3, 1])
 
     with col1:
         refresh = st.button("🔄 새로고침")
 
     with col2:
-        sort_by = st.selectbox("정렬", ["점수순", "최신순"], label_visibility="collapsed")
+        sort_options = ["점수순", "최신순"]
+        if HAS_LLM_API:
+            sort_options.append("LLM 추천순")
+        sort_by = st.selectbox("정렬", sort_options, label_visibility="collapsed")
 
     with col3:
         categories = ["전체", "🆓무료", "💰할인", "📢업데이트", "🔒보안", "💡팁"]

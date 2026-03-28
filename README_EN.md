@@ -11,7 +11,11 @@ A local web app that automatically collects useful Steam/gaming information from
 - **Auto-collect from Reddit** — Fetches posts from r/Steam, r/steamdeals, r/GameDeals, r/FreeGameFindings, etc.
 - **Rule-based filtering** — Filters by score, keywords, flair, and date to surface only useful posts
 - **Korean translation** — Titles auto-translated; body translated on-demand when expanded
+- **LLM usefulness scoring** — Claude Haiku evaluates posts, generates Korean summaries, enables recommendation sorting (optional API key)
+- **SQLite cache** — Stores fetched/translated/LLM results locally, prevents duplicate API calls
+- **Read tracking** — Mark posts as read via checkbox, auto-cleanup after 14 days
 - **Original text toggle** — Instantly view the English original if the translation looks off
+- **Link/image display** — External links and image posts shown directly in the feed
 - **Filter match tags** — Each post shows why it was selected (matched keywords, score threshold, etc.)
 - **Inline filter panel** — Edit subreddits, keywords, and score thresholds directly in the UI
 - **No API keys required** — Works out of the box with Reddit's public JSON API and Google Translate
@@ -42,7 +46,7 @@ The app works without any API keys. Adding keys unlocks additional features:
 | Key | Purpose | Get it at |
 |-----|---------|-----------|
 | Reddit API | Use PRAW (more stable, higher rate limit) | https://www.reddit.com/prefs/apps |
-| Anthropic API | LLM-based usefulness scoring & summarization (Phase 2) | https://console.anthropic.com |
+| Anthropic API | LLM usefulness scoring + Korean summaries + recommendation sorting | https://console.anthropic.com |
 
 Create a `.env` file:
 ```
@@ -84,10 +88,11 @@ reddit_feed/
 ├── reddit_reader.py    # Reddit fetcher (JSON API / PRAW)
 ├── filter.py           # Rule-based filtering engine
 ├── translator.py       # Google Translate wrapper
-├── llm_judge.py        # LLM usefulness scoring (Phase 2)
-├── prompts.py          # LLM prompts (Phase 2)
-├── db.py               # SQLite cache (Phase 3)
-├── tests/              # Unit tests
+├── llm_judge.py        # LLM usefulness scoring (Claude Haiku)
+├── prompts.py          # LLM prompt templates
+├── db.py               # SQLite cache & history
+├── feed.db             # SQLite database (auto-created)
+├── tests/              # Unit tests (115 tests)
 └── SPEC.md             # Technical specification
 ```
 
