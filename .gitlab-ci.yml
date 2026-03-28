@@ -1,0 +1,68 @@
+# GitLab CI/CD — 태그 푸시 시 Release 자동 생성
+# 사용법: git tag v1.0.0 && git push origin v1.0.0
+
+stages:
+  - test
+  - package
+  - release
+
+# ── 테스트 (모든 푸시) ────────────────────────────────
+test:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install requests streamlit deep-translator python-dotenv pytest
+    - pytest tests/ -v
+  rules:
+    - if: $CI_COMMIT_BRANCH || $CI_COMMIT_TAG
+
+# ── 패키징 (태그 푸시 시) ─────────────────────────────
+package:
+  stage: package
+  image: alpine:latest
+  script:
+    - apk add --no-cache zip
+    - VERSION=${CI_COMMIT_TAG:-dev}
+    - ZIP_NAME="reddit-steam-feed-${VERSION}.zip"
+    # 불필요 파일 제외하고 zip 생성
+    - zip -r ${ZIP_NAME}
+        app.py config.py filter.py translator.py reddit_reader.py
+        filters.default.json pyproject.toml
+        install.bat run.bat install.sh run.sh
+        .env.example .gitignore
+        README.md README_EN.md CHANGELOG.md LICENSE SPEC.md
+        docs/ tests/
+  artifacts:
+    paths:
+      - "*.zip"
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_TAG
+
+# ── Release 생성 (태그 푸시 시) ───────────────────────
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: package
+      artifacts: true
+  script:
+    - echo "Creating release for ${CI_COMMIT_TAG}"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: "Reddit Steam Feed Reader ${CI_COMMIT_TAG}"
+    description: |
+      ## 다운로드
+
+      zip 파일을 받아서 압축 해제 후:
+      1. `install.bat` (Windows) 또는 `./install.sh` (Linux/macOS) 실행
+      2. `run.bat` 또는 `./run.sh` 로 앱 시작
+      3. 브라우저에서 http://localhost:8501 접속
+
+      자세한 내용은 [README](README.md) 참조.
+    assets:
+      links:
+        - name: "reddit-steam-feed-${CI_COMMIT_TAG}.zip"
+          url: "${CI_PROJECT_URL}/-/jobs/${CI_JOB_ID}/artifacts/download"
+  rules:
+    - if: $CI_COMMIT_TAG
