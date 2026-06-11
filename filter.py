@@ -98,18 +98,21 @@ def _check_post(post: dict, filters: dict) -> dict | None:
     has_priority = len(matched_keywords) > 0 or len(matched_flairs) > 0
 
     # ── 6. 점수 기준 결정 ──────────────────────────────
+    # RSS fallback 게시물은 score/upvote_ratio 가 없으므로(has_metrics=False)
+    # 점수 게이트를 건너뛴다. 날짜·키워드·flair 필터는 그대로 적용된다.
     min_score = (
         score_conf.get("min_score_with_keyword", 10)
         if has_priority
         else score_conf.get("min_score", 50)
     )
 
-    if post["score"] < min_score:
-        return None
+    if post.get("has_metrics", True):
+        if post["score"] < min_score:
+            return None
 
-    min_ratio = score_conf.get("min_upvote_ratio", 0.75)
-    if post["upvote_ratio"] < min_ratio:
-        return None
+        min_ratio = score_conf.get("min_upvote_ratio", 0.75)
+        if post["upvote_ratio"] < min_ratio:
+            return None
 
     # ── 7. 매칭 사유 기록 ──────────────────────────────
     reasons = []
